@@ -35,36 +35,46 @@ export function snapshot(holders: Holder[]): CapTableSnapshot {
 
 /**
  * Apply a priced round to a list of holders. Returns the new list of holders.
- * Uses post-money option pool sizing (the pool is `optionPoolTarget` of the
- * post-round cap table; new investor isn't diluted by the pool top-up).
+ *
+ * The new investor owns exactly investment / post-money valuation. The pool is
+ * topped up so that ALL pool shares, old and new, equal `optionPoolTarget` of the
+ * post-round cap table. The top-up dilutes the existing holders, not the new
+ * investor. If the pool is already big enough, nothing is added.
  */
 export function applyRound(holders: Holder[], round: PricedRound): Holder[] {
   const sharesBefore = holders.reduce((s, h) => s + h.shares, 0);
-  const pricePerShare = round.preMoneyValuation / sharesBefore;
-  const newInvestorShares = round.newInvestment / pricePerShare;
+  const existingPool = holders
+    .filter((h) => h.type === 'pool')
+    .reduce((s, h) => s + h.shares, 0);
+  const investorShare =
+    round.newInvestment / (round.preMoneyValuation + round.newInvestment);
+  const left = 1 - investorShare - round.optionPoolTarget;
+  if (!(sharesBefore > 0) || !(investorShare >= 0 && investorShare < 1) || !(left > 0)) {
+    throw new Error('These round terms leave nothing for the existing holders');
+  }
 
-  // Pool top-up math: pool / (sharesBefore + newInvestor + pool) = poolTarget
-  const totalNonPool = sharesBefore + newInvestorShares;
-  const poolShares =
-    round.optionPoolTarget > 0
-      ? (totalNonPool * round.optionPoolTarget) / (1 - round.optionPoolTarget)
-      : 0;
+  const totalWithTopUp = (sharesBefore - existingPool) / left;
+  const topUp = Math.max(0, totalWithTopUp * round.optionPoolTarget - existingPool);
+  const total = (sharesBefore + topUp) / (1 - investorShare);
 
-  return [
+  const result: Holder[] = [
     ...holders,
     {
       id: `${round.id}-investor`,
       name: round.investorName,
       type: 'investor',
-      shares: newInvestorShares,
-    },
-    {
-      id: `${round.id}-pool`,
-      name: `${round.name} option pool`,
-      type: 'pool',
-      shares: poolShares,
+      shares: total * investorShare,
     },
   ];
+  if (topUp > 0) {
+    result.push({
+      id: `${round.id}-pool`,
+      name: `${round.name} option pool top-up`,
+      type: 'pool',
+      shares: topUp,
+    });
+  }
+  return result;
 }
 
 export function toCSV(snap: CapTableSnapshot): string {

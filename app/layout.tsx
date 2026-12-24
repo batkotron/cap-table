@@ -4,7 +4,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'Cap Table - Free, Open-Source Cap Table Tool for Founders',
   description:
-    'Free cap table tool for early-stage founders. Track founders, options, SAFEs, and priced rounds. No signup, no fees, open-source.',
+    'Free cap table tool for early-stage founders. Track founders, options and priced rounds. No signup, no fees, open-source.',
   authors: [{ name: 'Michael Batko', url: 'https://batko.ai' }],
   openGraph: {
     title: 'Cap Table',
